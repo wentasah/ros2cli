@@ -37,6 +37,10 @@ class GetVerb(VerbExtension):
         parser.add_argument(
             '--include-hidden-nodes', action='store_true',
             help='Consider hidden nodes as well')
+        parser.add_argument(
+            '--timeout', metavar='N', type=float,
+            help='Maximum time to wait for response in seconds '
+                 '(default: waits indefinitely)')
 
     def main(self, *, args):  # noqa: D102
         with NodeStrategy(args) as node:
@@ -47,30 +51,29 @@ class GetVerb(VerbExtension):
         node_name = get_absolute_node_name(args.node_name)
         if node_name:
             if node_name not in node_names:
-                return 'Node not found'
+                return f"Node '{node_name}' not found"
             nodes_to_query = [node_name]
         else:
-            nodes_to_query = node_names
+            nodes_to_query = sorted(node_names)
 
         with DirectNode(args) as node:
-            states = call_get_states(node=node, node_names=nodes_to_query)
+            # Process and output each node's state immediately upon receipt
+            for query_node_name in nodes_to_query:
+                state = call_get_states(
+                    node=node, node_names=[query_node_name], timeout=args.timeout)
+                state = state.get(query_node_name)
 
-            # output exceptions
-            for node_name in sorted(states.keys()):
-                state = states[node_name]
                 if isinstance(state, Exception):
                     print(
                         'Exception while calling service of node '
-                        f"'{node_name}': {state}",
+                        f"'{query_node_name}': {state}",
                         file=sys.stderr)
-                    del states[node_name]
                     if args.node_name:
                         return 1
+                    continue
 
-            # output current states
-            for node_name in sorted(states.keys()):
-                state = states[node_name]
+                # output current state
                 prefix = ''
                 if not args.node_name:
-                    prefix = f'{node_name}: '
+                    prefix = f'{query_node_name}: '
                 print(prefix + f'{state.label} [{state.id}]')

@@ -21,6 +21,7 @@ from ros2component.api import find_container_node_names
 from ros2component.api import load_component_into_container
 from ros2component.verb import VerbExtension
 
+from ros2node.api import get_absolute_node_name
 from ros2node.api import get_node_names
 
 
@@ -36,10 +37,14 @@ class LoadVerb(VerbExtension):
         add_component_arguments(parser)
         parser.add_argument(
             '-q', '--quiet', action='store_true', default=False,
-            help='Only print component unique IDs and names'
-        )
+            help='Only print component unique IDs and names')
+        parser.add_argument(
+            '--timeout', metavar='N', type=float,
+            help='Maximum time to wait for loading component in seconds '
+                 '(default: waits indefinitely)')
 
     def main(self, *, args):
+        args.container_node_name = get_absolute_node_name(args.container_node_name)
         with NodeStrategy(args) as node:
             container_node_names = find_container_node_names(
                 node=node, node_names=get_node_names(node=node)
@@ -51,7 +56,8 @@ class LoadVerb(VerbExtension):
                 package_name=args.package_name, plugin_name=args.plugin_name,
                 node_name=args.node_name, node_namespace=args.node_namespace,
                 log_level=args.log_level, remap_rules=args.remap_rules,
-                parameters=args.parameters, extra_arguments=args.extra_arguments
+                parameters=args.parameters, extra_arguments=args.extra_arguments,
+                timeout=args.timeout
             )
             if not args.quiet:
                 print("Loaded component {} into '{}' container node as '{}'".format(

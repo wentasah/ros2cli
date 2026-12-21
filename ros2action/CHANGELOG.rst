@@ -2,6 +2,57 @@
 Changelog for package ros2action
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.43.0 (2026-12-09)
+-------------------
+
+0.42.2 (2026-11-03)
+-------------------
+
+0.42.1 (2026-10-23)
+-------------------
+* Add --count alias to list, find and nodes verbs (`#1312 <https://github.com/ros2/ros2cli//issues/1312>`_)
+* Remove unused main args from test fixtures (`#1299 <https://github.com/ros2/ros2cli//issues/1299>`_)
+* Use the SPDX identifier Apache-2.0 in license declarations (`#1297 <https://github.com/ros2/ros2cli//issues/1297>`_)
+* Contributors: Danil Belov, Elan Hasson, Michael Carroll
+
+0.42.0 (2026-09-01)
+-------------------
+* support ""ros2 action info (-v)" with ActionEndpointInfo. (`#1262 <https://github.com/ros2/ros2cli/issues/1262>`_)
+* Contributors: Tomoya Fujita
+
+0.41.1 (2026-07-15)
+-------------------
+* Add unit tests for sub-command tab completers (`#1227 <https://github.com/ros2/ros2cli//issues/1227>`_)
+* Contributors: MzKyle
+
+0.41.0 (2026-05-06)
+-------------------
+
+0.40.7 (2026-04-30)
+-------------------
+
+0.40.6 (2026-04-14)
+-------------------
+
+* Fix ``flake8`` (`#1215 <https://github.com/ros2/ros2cli/issues/1215>`_)
+* Add timeout arguments to ``ros2 service call``, ``ros2 action send_goal``, ``ros2 component``, ``ros2 lifecycle``, and ``ros2 param`` (`#1185 <https://github.com/ros2/ros2cli/issues/1185>`_)
+
+* Contributors: Michael Carlstrom, Tomoya Fujita
+
+0.40.5 (2026-03-07)
+-------------------
+
+0.40.4 (2026-01-07)
+-------------------
+
+0.40.3 (2025-12-09)
+-------------------
+* add osrf_pycommon depend for test_exec. (`#1120 <https://github.com/ros2/ros2cli/issues/1120>`_)
+* Contributors: Tomoya Fujita
+
+0.40.2 (2025-11-18)
+-------------------
+
 0.40.1 (2025-09-11)
 -------------------
 * Fujitatomoya/clearup isolated ros2daemon (`#1098 <https://github.com/ros2/ros2cli/issues/1098>`_)

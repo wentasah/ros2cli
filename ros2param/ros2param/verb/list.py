@@ -50,6 +50,10 @@ class ListVerb(VerbExtension):
         parser.add_argument(
             '--param-type', action='store_true',
             help='Print parameter types with parameter names')
+        parser.add_argument(
+            '--service-timeout', metavar='N', type=float, default=5.0,
+            help='Maximum time to wait for service responses in seconds '
+                 '(default: %(default)s)')
 
     def main(self, *, args):  # noqa: D102
         with NodeStrategy(args) as node:
@@ -68,19 +72,26 @@ class ListVerb(VerbExtension):
             regex_filter = re.compile(regex_filter[0])
 
         with DirectNode(args) as node:
-            responses = {}
+            # Sort node_names alphabetically
+            node_names = sorted(node_names, key=lambda n: n.full_name)
             for node_name in node_names:
-                responses[node_name] = call_list_parameters(
+                response = call_list_parameters(
                     node=node,
                     node_name=node_name.full_name,
-                    prefixes=args.param_prefixes)
-            # print responses
-            for node_name in sorted(responses.keys()):
-                response = responses[node_name]
+                    prefixes=args.param_prefixes,
+                    timeout=args.service_timeout)
+                # print response
                 if response is None:
                     print(
                         'Wait for service timed out waiting for '
-                        f'parameter services for node {node_name}')
+                        f'parameter services for node {node_name}', file=sys.stderr)
+                    continue
+                elif not response.done():
+                    # Future did not complete within timeout
+                    print(
+                        'Timed out waiting for list_parameters response '
+                        f'from node {node_name} '
+                        f'(timeout: {args.service_timeout}s)', file=sys.stderr)
                     continue
                 elif response.result() is None:
                     e = response.exception()
@@ -99,7 +110,7 @@ class ListVerb(VerbExtension):
                 if args.param_type is True:
                     resp = call_describe_parameters(
                         node=node, node_name=node_name.full_name,
-                        parameter_names=sorted_names)
+                        parameter_names=sorted_names, timeout=args.service_timeout)
                     for descriptor in resp.descriptors:
                         name_to_type_map[descriptor.name] = get_parameter_type_string(
                             descriptor.type)

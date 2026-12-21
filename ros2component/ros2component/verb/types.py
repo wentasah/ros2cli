@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# flake8: noqa: A005
+
 from ros2component.api import get_package_component_types
 from ros2component.api import get_registered_component_types
 from ros2component.verb import VerbExtension
@@ -34,8 +36,10 @@ class TypesVerb(VerbExtension):
         if args.package_name is not None:
             if args.package_name not in get_package_names():
                 return "Unable to find package '" + args.package_name + "'"
-            print(*get_package_component_types(package_name=args.package_name), sep='\n')
+            for type_name in get_package_component_types(package_name=args.package_name):
+                print(type_name)
         else:
-            for package_name, component_types in get_registered_component_types():
+            for package_name, component_types in sorted(get_registered_component_types()):
                 print(package_name)
-                print(*['  ' + type_name for type_name in component_types], sep='\n')
+                for type_name in component_types:
+                    print('  ' + type_name)

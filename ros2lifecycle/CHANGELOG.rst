@@ -2,6 +2,54 @@
 Changelog for package ros2lifecycle
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.43.0 (2026-12-09)
+-------------------
+
+0.42.2 (2026-11-03)
+-------------------
+
+0.42.1 (2026-10-23)
+-------------------
+* Improve lifecycle set transition help (`#1271 <https://github.com/ros2/ros2cli//issues/1271>`_)
+* Add --count alias to list, find and nodes verbs (`#1312 <https://github.com/ros2/ros2cli//issues/1312>`_)
+* Use the SPDX identifier Apache-2.0 in license declarations (`#1297 <https://github.com/ros2/ros2cli//issues/1297>`_)
+* Contributors: Elan Hasson, Michael Carroll, Sylvester Kaczmarek
+
+0.42.0 (2026-09-01)
+-------------------
+* Test ros2 lifecycle output streams (`#1266 <https://github.com/ros2/ros2cli/issues/1266>`_)
+* Contributors: Miko Parkkinen
+
+0.41.1 (2026-07-15)
+-------------------
+
+0.41.0 (2026-05-06)
+-------------------
+
+0.40.7 (2026-04-30)
+-------------------
+
+0.40.6 (2026-04-14)
+-------------------
+
+* Add timeout arguments to ``ros2 service call``, ``ros2 action send_goal``, ``ros2 component``, ``ros2 lifecycle``, and ``ros2 param`` (`#1185 <https://github.com/ros2/ros2cli/issues/1185>`_)
+
+* Contributors: Tomoya Fujita
+
+0.40.5 (2026-03-07)
+-------------------
+* ros2interface output the contents for each node. (`#1163 <https://github.com/ros2/ros2cli//issues/1163>`_)
+* Contributors: Tomoya Fujita
+
+0.40.4 (2026-01-07)
+-------------------
+
+0.40.3 (2025-12-09)
+-------------------
+
+0.40.2 (2025-11-18)
+-------------------
+
 0.40.1 (2025-09-11)
 -------------------
 * Fujitatomoya/clearup isolated ros2daemon (`#1098 <https://github.com/ros2/ros2cli/issues/1098>`_)

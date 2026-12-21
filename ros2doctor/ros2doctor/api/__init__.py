@@ -12,16 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from importlib import metadata
+import sys
 from typing import Final
 from typing import List
 from typing import Set
 from typing import Tuple
 from typing import Union
-
-try:
-    import importlib.metadata as importlib_metadata
-except ModuleNotFoundError:
-    import importlib_metadata
 
 from ros2cli.node.strategy import NodeStrategy
 from ros2doctor.api.format import doctor_warn
@@ -41,28 +38,30 @@ ROS_ENVIRONMENT_VARIABLES: Final = [
     'ROS_SECURITY_ENABLE',
     'ROS_SECURITY_ENCLAVE_OVERRIDE',
     'ROS_SECURITY_KEYSTORE',
+    'ROS_SECURITY_LOG_FILE',
+    'ROS_SECURITY_LOG_PUBLISH',
+    'ROS_SECURITY_LOG_VERBOSITY',
     'ROS_SECURITY_STRATEGY',
     'ROS_STATIC_PEERS',
-    'ROS_TRACE_DIR'
+    'ROS_TRACE_DIR',
     'RMW_IMPLEMENTATION',
-    'TRACETOOLS_RUNTIME_DISABLE'
+    'TRACETOOLS_RUNTIME_DISABLE',
 ]
 
 
 RCUTILS_ENVIRONMENT_VARIABLES: Final = [
     'RCUTILS_COLORIZED_OUTPUT',
     'RCUTILS_CONSOLE_OUTPUT_FORMAT',
-    'RCUTILS_CONSOLE_STDOUT_LINE_BUFFERED',
     'RCUTILS_LOGGING_BUFFERED_STREAM',
-    'RCUTILS_LOGGING_USE_STDOUT'
+    'RCUTILS_LOGGING_USE_STDOUT',
 ]
 
 
 RMW_FASTRTPS_ENVIRONMENT_VARIABLES: Final = [
     'FASTDDS_BUILTIN_TRANSPORTS',
-    'FASTRTPS_DEFAULT_PROFILES_FILE',
+    'FASTDDS_DEFAULT_PROFILES_FILE',
     'RMW_FASTRTPS_PUBLICATION_MODE',
-    'RMW_FASTRTPS_USE_QOS_FROM_XML'
+    'RMW_FASTRTPS_USE_QOS_FROM_XML',
 ]
 
 
@@ -71,7 +70,7 @@ RMW_ZENOH_CPP_ENVIRONMENT_VARIABLES: Final = [
     'ZENOH_CONFIG_OVERRIDE',
     'ZENOH_ROUTER_CHECK_ATTEMPTS',
     'ZENOH_ROUTER_CONFIG_URI',
-    'ZENOH_SESSION_CONFIG_URI'
+    'ZENOH_SESSION_CONFIG_URI',
 ]
 
 
@@ -80,21 +79,17 @@ RMW_CONNEXTDDS_ENVIRONMENT_VARIABLES: Final = [
     'RMW_CONNEXT_DISABLE_RELIABILITY_OPTIMIZATIONS',
     'RMW_CONNEXT_DISABLE_FAST_ENDPOINT_DISCOVERY',
     'RMW_CONNEXT_DISABLE_LARGE_DATA_OPTIMIZATIONS',
+    'RMW_CONNEXT_DISCOVERY_TOPICS_PUBLISH_MODE',
     'RMW_CONNEXT_ENDPOINT_QOS_OVERRIDE_POLICY',
-    'RMW_CONNEXT_ENV_UDP_INTERFACE',
     'RMW_CONNEXT_INITIAL_PEERS',
-    'RMW_CONNEXT_OLD_RMW_COMPATIBILITY_MODE',
     'RMW_CONNEXT_PARTICIPANT_QOS_OVERRIDE_POLICY',
     'RMW_CONNEXT_REQUEST_REPLY_MAPPING',
-    'RMW_CONNEXT_SECURITY_LOG_FILE',
-    'RMW_CONNEXT_SECURITY_LOG_PUBLISH',
-    'RMW_CONNEXT_SECURITY_LOG_VERBOSITY',
-    'RMW_CONNEXT_USE_DEFAULT_PUBLISH_MODE',
+    'RMW_CONNEXT_USER_TOPICS_PUBLISH_MODE',
 ]
 
 
 RMW_CYCLONEDDS_ENVIRONMENT_VARIABLES: Final = [
-    'CYCLONEDDS_URI'
+    'CYCLONEDDS_URI',
 ]
 
 
@@ -104,14 +99,13 @@ ALL_ENVIRONMENT_VARIABLES: Final = [
     *RMW_FASTRTPS_ENVIRONMENT_VARIABLES,
     *RMW_ZENOH_CPP_ENVIRONMENT_VARIABLES,
     *RMW_CONNEXTDDS_ENVIRONMENT_VARIABLES,
-    *RMW_CYCLONEDDS_ENVIRONMENT_VARIABLES
+    *RMW_CYCLONEDDS_ENVIRONMENT_VARIABLES,
 ]
 
 RMW_ENVIRONMENT_VARIABLES: Final = {
     'rmw_connextdds': RMW_CONNEXTDDS_ENVIRONMENT_VARIABLES,
     'rmw_cyclonedds_cpp': RMW_CYCLONEDDS_ENVIRONMENT_VARIABLES,
     'rmw_fastrtps_cpp': RMW_FASTRTPS_ENVIRONMENT_VARIABLES,
-    'rmw_fastrtps_dynamic_cpp': RMW_FASTRTPS_ENVIRONMENT_VARIABLES,
     'rmw_zenoh_cpp': RMW_ZENOH_CPP_ENVIRONMENT_VARIABLES,
 }
 
@@ -191,8 +185,8 @@ def run_checks(*, include_warnings: bool = False,
     fail_categories: Set[str] = set()  # remove repeating elements
     fail = 0
     total = 0
-    entry_points = importlib_metadata.entry_points()
-    if hasattr(entry_points, 'select'):
+    entry_points = metadata.entry_points()
+    if sys.version_info >= (3, 12):
         groups = entry_points.select(group='ros2doctor.checks')
     else:
         groups = entry_points.get('ros2doctor.checks', [])
@@ -230,8 +224,8 @@ def generate_reports(*, categories=None, exclude_packages: bool = False) -> List
     :return: list of Report objects
     """
     reports = []
-    entry_points = importlib_metadata.entry_points()
-    if hasattr(entry_points, 'select'):
+    entry_points = metadata.entry_points()
+    if sys.version_info >= (3, 12):
         groups = entry_points.select(group='ros2doctor.report')
     else:
         groups = entry_points.get('ros2doctor.report', [])

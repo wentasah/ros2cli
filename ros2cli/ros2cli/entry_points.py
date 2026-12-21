@@ -14,12 +14,9 @@
 # limitations under the License.
 
 from collections import defaultdict
+from importlib import metadata
 import logging
-
-try:
-    import importlib.metadata as importlib_metadata
-except ModuleNotFoundError:
-    import importlib_metadata
+import sys
 
 """
 The group name for entry points identifying extension points.
@@ -44,7 +41,7 @@ def get_all_entry_points():
 
     entry_points = defaultdict(dict)
 
-    for dist in importlib_metadata.distributions():
+    for dist in metadata.distributions():
         for ep in dist.entry_points:
             # skip groups which are not registered as extension points
             if ep.group not in extension_points:
@@ -63,8 +60,8 @@ def get_entry_points(group_name):
       to ``EntryPoint`` instances
     :rtype: dict
     """
-    entry_points_impl = importlib_metadata.entry_points()
-    if hasattr(entry_points_impl, 'select'):
+    entry_points_impl = metadata.entry_points()
+    if sys.version_info >= (3, 12):
         groups = entry_points_impl.select(group=group_name)
     else:
         groups = entry_points_impl.get(group_name, [])
@@ -74,17 +71,22 @@ def get_entry_points(group_name):
     return entry_points
 
 
-def load_entry_points(group_name, *, exclude_names=None):
+def load_entry_points(group_name, *, exclude_names=None, entry_points=None):
     """
     Load the entry points for a specific group.
 
     :param str group_name: the name of the ``entry_point`` group
     :param iterable exclude_names: the names of the entry points to exclude
+    :param dict entry_points: the entry points of the group as returned by
+      ``get_entry_points``, to avoid looking them up again (default: look
+      them up)
     :returns: mapping of entry point name to loaded entry point
     :rtype: dict
     """
+    if entry_points is None:
+        entry_points = get_entry_points(group_name)
     extension_types = {}
-    for entry_point in get_entry_points(group_name).values():
+    for entry_point in entry_points.values():
         if exclude_names and entry_point.name in exclude_names:
             continue
         try:

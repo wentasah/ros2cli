@@ -12,17 +12,29 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import argparse
 import time
 
 import pytest
 
 import rclpy
 import rclpy.action
+from rclpy.endpoint_info import EndpointTypeEnum
+
+from rclpy.utilities import get_rmw_implementation_identifier
 
 from ros2cli.node.daemon import DaemonNode
 from ros2cli.node.daemon import is_daemon_running
 from ros2cli.node.daemon import shutdown_daemon
 from ros2cli.node.daemon import spawn_daemon
+from ros2cli.verb.daemon.start import StartVerb
+
+try:
+    from rmw_test_fixture_implementation import rmw_test_isolation_start
+    from rmw_test_fixture_implementation import rmw_test_isolation_stop
+    _HAS_RMW_ISOLATION = True
+except ImportError:
+    _HAS_RMW_ISOLATION = False
 
 import test_msgs.action
 import test_msgs.msg
@@ -45,10 +57,22 @@ TEST_TOPIC_SUBSCRIPTION_QOS = rclpy.qos.QoSProfile(
     history=rclpy.qos.HistoryPolicy.KEEP_LAST,
     depth=8
 )
+TEST_SERVICE_CLIENT_QOS = TEST_TOPIC_PUBLISHER_QOS
+TEST_SERVICE_SERVER_QOS = TEST_TOPIC_SUBSCRIPTION_QOS
 TEST_SERVICE_NAME = '/test/service'
 TEST_SERVICE_TYPE = 'test_msgs/srv/Empty'
 TEST_ACTION_NAME = '/test/action'
 TEST_ACTION_TYPE = 'test_msgs/action/Fibonacci'
+
+
+@pytest.fixture(autouse=True, scope='session')
+def rmw_isolation():
+    """Start RMW isolation before spawning the daemon."""
+    if _HAS_RMW_ISOLATION:
+        rmw_test_isolation_start()
+    yield
+    if _HAS_RMW_ISOLATION:
+        rmw_test_isolation_stop()
 
 
 @pytest.fixture(autouse=True, scope='module')
@@ -73,12 +97,14 @@ def local_node():
         service = node.create_service(
             srv_type=test_msgs.srv.Empty,
             srv_name=TEST_SERVICE_NAME,
-            callback=(lambda req, res: res)
+            callback=(lambda req, res: res),
+            qos_profile=TEST_SERVICE_SERVER_QOS
         )
         service  # to avoid "assigned by never used" warning
         client = node.create_client(
             srv_type=test_msgs.srv.Empty,
-            srv_name=TEST_SERVICE_NAME
+            srv_name=TEST_SERVICE_NAME,
+            qos_profile=TEST_SERVICE_CLIENT_QOS
         )
         client  # to avoid "assigned by never used" warning
 
@@ -125,7 +151,8 @@ def daemon_node():
                 f'daemon failed to discover {TEST_NODE_NAMESPACE}/{TEST_NODE_NAME}'
             )
         yield node
-        node.system.shutdown()
+    # Wait for full teardown so the next module's fixture can rebind.
+    shutdown_daemon(args=[], timeout=5.0)
 
 
 def test_get_name(daemon_node):
@@ -166,6 +193,13 @@ def test_get_publisher_names_and_types_by_node(daemon_node):
         TEST_NODE_NAME, TEST_NODE_NAMESPACE
     )
     assert [TEST_TOPIC_NAME, [TEST_TOPIC_TYPE]] in topic_names_and_types
+
+
+def test_daemon_does_not_publish_on_rosout(daemon_node):
+    topic_names_and_types = daemon_node.get_publisher_names_and_types_by_node(
+        daemon_node.get_name(), daemon_node.get_namespace()
+    )
+    assert '/rosout' not in [name for name, _ in topic_names_and_types]
 
 
 def test_get_subscriber_names_and_types_by_node(daemon_node):
@@ -214,8 +248,11 @@ def test_get_publishers_info_by_topic(daemon_node):
         TEST_TOPIC_PUBLISHER_QOS.durability
     assert test_publisher_info.qos_profile.reliability == \
         TEST_TOPIC_PUBLISHER_QOS.reliability
-    assert test_publisher_info.qos_profile.history == \
-        TEST_TOPIC_PUBLISHER_QOS.history
+    if get_rmw_implementation_identifier() != 'rmw_connextdds':
+        # rmw_connextdds does not collect the QoS history from discovery.
+        # See more details for https://github.com/ros2/ros2cli/issues/1054
+        assert test_publisher_info.qos_profile.history == \
+            TEST_TOPIC_PUBLISHER_QOS.history
 
 
 def test_get_subscriptions_info_by_topic(daemon_node):
@@ -229,10 +266,97 @@ def test_get_subscriptions_info_by_topic(daemon_node):
         TEST_TOPIC_SUBSCRIPTION_QOS.durability
     assert test_subscription_info.qos_profile.reliability == \
         TEST_TOPIC_SUBSCRIPTION_QOS.reliability
-    assert test_subscription_info.qos_profile.history == \
-        TEST_TOPIC_SUBSCRIPTION_QOS.history
-    assert test_subscription_info.qos_profile.depth == \
-        TEST_TOPIC_SUBSCRIPTION_QOS.depth
+    if get_rmw_implementation_identifier() != 'rmw_connextdds':
+        # rmw_connextdds does not collect the QoS history and depth from discovery
+        # See more details for https://github.com/ros2/ros2cli/issues/1054
+        assert test_subscription_info.qos_profile.history == \
+            TEST_TOPIC_SUBSCRIPTION_QOS.history
+        assert test_subscription_info.qos_profile.depth == \
+            TEST_TOPIC_SUBSCRIPTION_QOS.depth
+
+
+def test_get_clients_info_by_service(daemon_node):
+    clients_info = daemon_node.get_clients_info_by_service(TEST_SERVICE_NAME)
+    assert len(clients_info) == 1
+    test_client_info = clients_info[0]
+    assert test_client_info.node_name == TEST_NODE_NAME
+    assert test_client_info.node_namespace == TEST_NODE_NAMESPACE
+    assert test_client_info.service_type == TEST_SERVICE_TYPE
+    assert test_client_info.endpoint_type == EndpointTypeEnum.CLIENT
+    assert (test_client_info.endpoint_count == 1 or test_client_info.endpoint_count == 2)
+    assert len(test_client_info.qos_profiles) == test_client_info.endpoint_count
+    assert len(test_client_info.endpoint_gids) == test_client_info.endpoint_count
+    for i in range(test_client_info.endpoint_count):
+        assert test_client_info.qos_profiles[i].durability == \
+            TEST_SERVICE_CLIENT_QOS.durability
+        assert test_client_info.qos_profiles[i].reliability == \
+            TEST_SERVICE_CLIENT_QOS.reliability
+
+
+def test_get_servers_info_by_service(daemon_node):
+    servers_info = daemon_node.get_servers_info_by_service(TEST_SERVICE_NAME)
+    assert len(servers_info) == 1
+    test_server_info = servers_info[0]
+    assert test_server_info.node_name == TEST_NODE_NAME
+    assert test_server_info.node_namespace == TEST_NODE_NAMESPACE
+    assert test_server_info.service_type == TEST_SERVICE_TYPE
+    assert test_server_info.endpoint_type == EndpointTypeEnum.SERVER
+    assert (test_server_info.endpoint_count == 1 or test_server_info.endpoint_count == 2)
+    assert len(test_server_info.qos_profiles) == test_server_info.endpoint_count
+    assert len(test_server_info.endpoint_gids) == test_server_info.endpoint_count
+    for i in range(test_server_info.endpoint_count):
+        assert test_server_info.qos_profiles[i].durability == \
+            TEST_SERVICE_SERVER_QOS.durability
+        assert test_server_info.qos_profiles[i].reliability == \
+            TEST_SERVICE_SERVER_QOS.reliability
+
+
+def test_get_action_clients_info_by_action(daemon_node):
+    clients_info = daemon_node.get_action_clients_info_by_action(TEST_ACTION_NAME)
+    assert len(clients_info) == 1
+    test_client_info = clients_info[0]
+    assert test_client_info.node_name == TEST_NODE_NAME
+    assert test_client_info.node_namespace == TEST_NODE_NAMESPACE
+    assert test_client_info.action_type == TEST_ACTION_TYPE
+    assert test_client_info.endpoint_type == EndpointTypeEnum.CLIENT
+    goal_info = test_client_info.goal_service_info
+    assert goal_info.service_type == TEST_ACTION_TYPE + '_SendGoal'
+    assert goal_info.endpoint_type == EndpointTypeEnum.CLIENT
+    assert (goal_info.endpoint_count == 1 or goal_info.endpoint_count == 2)
+    assert len(goal_info.qos_profiles) == goal_info.endpoint_count
+    assert len(goal_info.endpoint_gids) == goal_info.endpoint_count
+    assert test_client_info.cancel_service_info.service_type == 'action_msgs/srv/CancelGoal'
+    assert test_client_info.result_service_info.service_type == TEST_ACTION_TYPE + '_GetResult'
+    feedback_info = test_client_info.feedback_topic_info
+    assert feedback_info.topic_type == TEST_ACTION_TYPE + '_FeedbackMessage'
+    assert feedback_info.endpoint_type == EndpointTypeEnum.SUBSCRIPTION
+    status_info = test_client_info.status_topic_info
+    assert status_info.topic_type == 'action_msgs/msg/GoalStatusArray'
+    assert status_info.endpoint_type == EndpointTypeEnum.SUBSCRIPTION
+
+
+def test_get_action_servers_info_by_action(daemon_node):
+    servers_info = daemon_node.get_action_servers_info_by_action(TEST_ACTION_NAME)
+    assert len(servers_info) == 1
+    test_server_info = servers_info[0]
+    assert test_server_info.node_name == TEST_NODE_NAME
+    assert test_server_info.node_namespace == TEST_NODE_NAMESPACE
+    assert test_server_info.action_type == TEST_ACTION_TYPE
+    assert test_server_info.endpoint_type == EndpointTypeEnum.SERVER
+    goal_info = test_server_info.goal_service_info
+    assert goal_info.service_type == TEST_ACTION_TYPE + '_SendGoal'
+    assert goal_info.endpoint_type == EndpointTypeEnum.SERVER
+    assert (goal_info.endpoint_count == 1 or goal_info.endpoint_count == 2)
+    assert len(goal_info.qos_profiles) == goal_info.endpoint_count
+    assert len(goal_info.endpoint_gids) == goal_info.endpoint_count
+    assert test_server_info.cancel_service_info.service_type == 'action_msgs/srv/CancelGoal'
+    assert test_server_info.result_service_info.service_type == TEST_ACTION_TYPE + '_GetResult'
+    feedback_info = test_server_info.feedback_topic_info
+    assert feedback_info.topic_type == TEST_ACTION_TYPE + '_FeedbackMessage'
+    assert feedback_info.endpoint_type == EndpointTypeEnum.PUBLISHER
+    status_info = test_server_info.status_topic_info
+    assert status_info.topic_type == 'action_msgs/msg/GoalStatusArray'
+    assert status_info.endpoint_type == EndpointTypeEnum.PUBLISHER
 
 
 def test_count_publishers(daemon_node):
@@ -249,3 +373,69 @@ def test_count_clients(daemon_node):
 
 def test_count_services(daemon_node):
     assert 1 == daemon_node.count_services(TEST_SERVICE_NAME)
+
+
+def test_count_action_clients(daemon_node):
+    assert 1 == daemon_node.count_action_clients(TEST_ACTION_NAME)
+
+
+def test_count_action_servers(daemon_node):
+    assert 1 == daemon_node.count_action_servers(TEST_ACTION_NAME)
+
+
+def _wait_until(predicate, timeout):
+    # Polling is_daemon_running() uses system.listMethods, which is not a
+    # timer-resetting RPC, so it never keeps the daemon alive artificially.
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.2)
+    return predicate()
+
+
+def test_start_verb_exposes_timeout_argument():
+    parser = argparse.ArgumentParser()
+    StartVerb().add_arguments(parser, 'daemon')
+    # Default preserves the long-standing 2 hour inactivity timeout.
+    assert parser.parse_args([]).timeout == 2 * 60 * 60
+    # A negative value is accepted and means "never time out".
+    assert parser.parse_args(['--timeout', '-1']).timeout == -1
+
+
+@pytest.mark.parametrize('security_enable,warned', [('true', True), ('false', False)])
+def test_start_verb_warns_when_security_enabled(
+    monkeypatch, capsys, security_enable, warned
+):
+    monkeypatch.setenv('ROS_SECURITY_ENABLE', security_enable)
+    monkeypatch.setattr(
+        'ros2cli.verb.daemon.start.spawn_daemon', lambda *args, **kwargs: True)
+    parser = argparse.ArgumentParser()
+    StartVerb().add_arguments(parser, 'daemon')
+    StartVerb().main(args=parser.parse_args([]))
+    captured = capsys.readouterr()
+    assert captured.out == 'The daemon has been started\n'
+    assert ('ROS_SECURITY_ENABLE' in captured.err) is warned
+
+
+def test_daemon_shuts_down_after_inactivity_timeout():
+    if is_daemon_running(args=[]):
+        assert shutdown_daemon(args=[], timeout=5.0)
+    assert spawn_daemon(args=[], timeout=5.0, inactivity_timeout=5)
+    assert _wait_until(lambda: is_daemon_running(args=[]), timeout=10.0), \
+        'daemon did not come up'
+    assert _wait_until(lambda: not is_daemon_running(args=[]), timeout=60.0), \
+        'daemon did not shut down after its inactivity timeout elapsed'
+
+
+def test_negative_inactivity_timeout_never_shuts_down():
+    if is_daemon_running(args=[]):
+        assert shutdown_daemon(args=[], timeout=5.0)
+    assert spawn_daemon(args=[], timeout=5.0, inactivity_timeout=-1)
+    try:
+        assert _wait_until(lambda: is_daemon_running(args=[]), timeout=10.0)
+        # Stays up well past any short inactivity window.
+        time.sleep(8.0)
+        assert is_daemon_running(args=[])
+    finally:
+        assert shutdown_daemon(args=[], timeout=5.0)

@@ -57,6 +57,9 @@ def generate_test_description(rmw_implementation):
     path_to_fixtures = os.path.join(os.path.dirname(__file__), 'fixtures')
     additional_env = get_rmw_additional_env(rmw_implementation)
     additional_env['PYTHONUNBUFFERED'] = '1'
+    additional_env['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
+    # Suppress RTI Connext license header noise
+    additional_env['NDDS_CONFIG_LOG_VERBOSITY'] = 'SILENT'
     set_env_actions = [SetEnvironmentVariable(k, v) for k, v in additional_env.items()]
     path_to_talker_node_script = os.path.join(path_to_fixtures, 'talker_node.py')
     path_to_listener_node_script = os.path.join(path_to_fixtures, 'listener_node.py')
@@ -116,22 +119,21 @@ def generate_test_description(rmw_implementation):
     )
 
     return LaunchDescription([
-        # Always restart daemon to isolate tests.
+        # Establish environment variables.
+        *set_env_actions,
+        # Enable RMW isolation (unique ROS_DOMAIN_ID).
+        EnableRmwIsolation(),
+        # Ensure daemon is stopped in the isolated environment before starting.
         ExecuteProcess(
             cmd=['ros2', 'daemon', 'stop'],
-            name='daemon-stop',
+            name='daemon-stop-isolated-pre',
             on_exit=[
-                *set_env_actions,
-                EnableRmwIsolation(),
+                # Stop daemon in isolated environment upon shutdown.
                 RegisterEventHandler(OnShutdown(on_shutdown=[
-                    # Stop daemon in isolated environment with proper ROS_DOMAIN_ID
                     ExecuteProcess(
                         cmd=['ros2', 'daemon', 'stop'],
-                        name='daemon-stop-isolated',
-                        # Use the same isolated environment
-                        additional_env=dict(additional_env),
+                        name='daemon-stop-isolated-post',
                     ),
-                    # This must be done after stopping the daemon in the isolated environment
                     ResetEnvironment(),
                 ])),
                 ExecuteProcess(
@@ -273,7 +275,7 @@ class TestROS2TopicCLI(unittest.TestCase):
                 ' * /cmd_vel [geometry_msgs/msg/TwistStamped] 1 publisher',
                 ' * /defaults [test_msgs/msg/Defaults] 1 publisher',
                 ' * /parameter_events [rcl_interfaces/msg/ParameterEvent] 9 publishers',
-                ' * /rosout [rcl_interfaces/msg/Log] 9 publishers',
+                ' * /rosout [rcl_interfaces/msg/Log] 8 publishers',
                 ' * /unbounded_sequences [test_msgs/msg/UnboundedSequences] 1 publisher',
                 '',
                 'Subscribed topics:',
@@ -400,7 +402,7 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo(self):
         with self.launch_topic_command(
-            arguments=['echo', '/chatter']
+            arguments=['echo', '--no-lost-messages', '/chatter']
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -413,7 +415,7 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_no_str_topic_echo(self):
         with self.launch_topic_command(
-            arguments=['echo', '--no-str', '/chatter']
+            arguments=['echo', '--no-lost-messages', '--no-str', '/chatter']
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -426,7 +428,7 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_csv_topic_echo(self):
         with self.launch_topic_command(
-            arguments=['echo', '--csv', '/defaults']
+            arguments=['echo', '--no-lost-messages', '--csv', '/defaults']
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -438,7 +440,7 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_no_arr_topic_echo_on_array_message(self):
         with self.launch_topic_command(
-            arguments=['echo', '--no-arr', '/arrays'],
+            arguments=['echo', '--no-lost-messages', '--no-arr', '/arrays'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -482,7 +484,7 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_no_arr_topic_echo_on_seq_message(self):
         with self.launch_topic_command(
-            arguments=['echo', '--no-arr', '/unbounded_sequences'],
+            arguments=['echo', '--no-lost-messages', '--no-arr', '/unbounded_sequences'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -526,7 +528,7 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_no_arr_topic_echo_on_bounded_seq_message(self):
         with self.launch_topic_command(
-            arguments=['echo', '--no-arr', '/bounded_sequences'],
+            arguments=['echo', '--no-lost-messages', '--no-arr', '/bounded_sequences'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -571,7 +573,7 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_truncate_length_topic_echo(self):
         with self.launch_topic_command(
-            arguments=['echo', '--truncate-length', '5', '/chatter'],
+            arguments=['echo', '--no-lost-messages', '--truncate-length', '5', '/chatter'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -584,7 +586,7 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo_field(self):
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', 'alignment_check'],
+            arguments=['echo', '--no-lost-messages', '/arrays', '--field', 'alignment_check'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -597,7 +599,8 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo_multi_fields(self):
         with self.launch_topic_command(
-            arguments=['echo', '/defaults', '--field', 'int8_value', '--field', 'uint8_value'],
+            arguments=['echo', '--no-lost-messages',
+                       '/defaults', '--field', 'int8_value', '--field', 'uint8_value'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -611,7 +614,7 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo_field_nested(self):
         with self.launch_topic_command(
-            arguments=['echo', '/cmd_vel', '--field', 'twist.angular'],
+            arguments=['echo', '--no-lost-messages', '/cmd_vel', '--field', 'twist.angular'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -626,7 +629,8 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo_field_array(self):
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', 'float32_values_default.[2]'],
+            arguments=['echo', '--no-lost-messages',
+                       '/arrays', '--field', 'float32_values_default.[2]'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -639,7 +643,7 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo_multi_fields_nested(self):
         with self.launch_topic_command(
-            arguments=['echo', '/cmd_vel', '--field', 'twist.linear.x',
+            arguments=['echo', '--no-lost-messages', '/cmd_vel', '--field', 'twist.linear.x',
                        '--field', 'twist.linear.y'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
@@ -654,8 +658,9 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo_multi_fields_array(self):
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', 'float32_values_default.[2]', '--field',
-                       'string_values_default.[1]'],
+            arguments=['echo', '--no-lost-messages',
+                       '/arrays', '--field', 'float32_values_default.[2]',
+                       '--field', 'string_values_default.[1]'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -669,7 +674,7 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo_field_not_a_member(self):
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', 'not_member'],
+            arguments=['echo', '--no-lost-messages', '/arrays', '--field', 'not_member'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -681,7 +686,8 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo_field_array_not_an_array(self):
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', 'float32_values_default.[0].[0]'],
+            arguments=['echo', '--no-lost-messages',
+                       '/arrays', '--field', 'float32_values_default.[0].[0]'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -694,7 +700,8 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo_field_array_index_out_of_bounds(self):
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', 'float32_values_default.[3]'],
+            arguments=['echo', '--no-lost-messages',
+                       '/arrays', '--field', 'float32_values_default.[3]'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -707,7 +714,8 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo_field_array_no_index(self):
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', 'float32_values_default.[abc]'],
+            arguments=['echo', '--no-lost-messages',
+                       '/arrays', '--field', 'float32_values_default.[abc]'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -720,7 +728,8 @@ class TestROS2TopicCLI(unittest.TestCase):
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_echo_multi_fields_not_a_member(self):
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', 'not_member', '--field', 'alignment_check'],
+            arguments=['echo', '--no-lost-messages',
+                       '/arrays', '--field', 'not_member', '--field', 'alignment_check'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -730,7 +739,8 @@ class TestROS2TopicCLI(unittest.TestCase):
         assert topic_command.wait_for_shutdown(timeout=10)
 
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', 'alignment_check', '--field', 'not_member'],
+            arguments=['echo', '--no-lost-messages',
+                       '/arrays', '--field', 'alignment_check', '--field', 'not_member'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -741,7 +751,7 @@ class TestROS2TopicCLI(unittest.TestCase):
 
     def test_topic_echo_field_invalid(self):
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', '/'],
+            arguments=['echo', '--no-lost-messages', '/arrays', '--field', '/'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -751,7 +761,7 @@ class TestROS2TopicCLI(unittest.TestCase):
         assert topic_command.wait_for_shutdown(timeout=10)
 
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', '.'],
+            arguments=['echo', '--no-lost-messages', '/arrays', '--field', '.'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -762,7 +772,8 @@ class TestROS2TopicCLI(unittest.TestCase):
 
     def test_topic_echo_multi_fields_invalid(self):
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', '/', '--field', 'alignment_check'],
+            arguments=['echo', '--no-lost-messages',
+                       '/arrays', '--field', '/', '--field', 'alignment_check'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -772,7 +783,8 @@ class TestROS2TopicCLI(unittest.TestCase):
         assert topic_command.wait_for_shutdown(timeout=10)
 
         with self.launch_topic_command(
-            arguments=['echo', '/arrays', '--field', 'alignment_check', '--field', '.'],
+            arguments=['echo', '--no-lost-messages',
+                       '/arrays', '--field', 'alignment_check', '--field', '.'],
         ) as topic_command:
             assert topic_command.wait_for_output(functools.partial(
                 launch_testing.tools.expect_output, expected_lines=[
@@ -783,7 +795,7 @@ class TestROS2TopicCLI(unittest.TestCase):
 
     def test_topic_echo_no_publisher(self):
         with self.launch_topic_command(
-            arguments=['echo', '/this_topic_has_no_pub'],
+            arguments=['echo', '--no-lost-messages', '/this_topic_has_no_pub'],
         ) as topic_command:
             assert topic_command.wait_for_shutdown(timeout=2)
         assert topic_command.exit_code != launch_testing.asserts.EXIT_OK
@@ -799,7 +811,7 @@ class TestROS2TopicCLI(unittest.TestCase):
         with self.launch_topic_command(
             arguments=[
                 'pub',
-                '--keep-alive', '3',  # seconds
+                '-r', '10',
                 '--qos-durability', 'transient_local',
                 '--qos-reliability', 'reliable',
                 '/chit_chatter',
@@ -825,7 +837,7 @@ class TestROS2TopicCLI(unittest.TestCase):
         with self.launch_topic_command(
             arguments=[
                 'pub', '--once',
-                '--keep-alive', '3',  # seconds
+                '--keep-alive', '1',  # seconds
                 '--qos-durability', 'transient_local',
                 '--qos-reliability', 'reliable',
                 '/chit_chatter',
@@ -863,7 +875,7 @@ class TestROS2TopicCLI(unittest.TestCase):
             self.launch_topic_command(
                 arguments=[
                     'pub', '--once',
-                    '--keep-alive', '3',  # seconds
+                    '--keep-alive', '1',  # seconds
                     '-w', '2',
                     '--qos-durability', 'transient_local',
                     '--qos-reliability', 'reliable',
@@ -896,8 +908,8 @@ class TestROS2TopicCLI(unittest.TestCase):
         with self.launch_topic_command(
             arguments=[
                 'pub',
+                '-r', '10',
                 '-p', '2',
-                '--keep-alive', '3',  # seconds
                 '--qos-durability', 'transient_local',
                 '--qos-reliability', 'reliable',
                 '/chit_chatter',
@@ -955,7 +967,7 @@ class TestROS2TopicCLI(unittest.TestCase):
 
         head_line = topic_command.output.splitlines()[0]
         average_rate = float(average_rate_line_pattern.match(head_line).group(1))
-        assert math.isclose(average_rate, 1., rel_tol=1e-2)
+        assert math.isclose(average_rate, 10., rel_tol=1e-2)
 
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_multiple_topics_hz(self):
@@ -980,11 +992,11 @@ class TestROS2TopicCLI(unittest.TestCase):
 
         chatter_line = topic_command.output.splitlines()[4]
         chatter_average_rate = float(chatter_line_pattern.match(chatter_line).group(1))
-        assert math.isclose(chatter_average_rate, 1., rel_tol=1e-2)
+        assert math.isclose(chatter_average_rate, 10., rel_tol=1e-2)
         hidden_chatter_line = topic_command.output.splitlines()[5]
         hidden_chatter_average_rate = float(hidden_chatter_line_pattern.match(
             hidden_chatter_line).group(1))
-        assert math.isclose(hidden_chatter_average_rate, 1., rel_tol=1e-2)
+        assert math.isclose(hidden_chatter_average_rate, 10., rel_tol=1e-2)
 
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_filtered_topic_hz(self):
@@ -1009,7 +1021,7 @@ class TestROS2TopicCLI(unittest.TestCase):
 
         head_line = topic_command.output.splitlines()[0]
         average_rate = float(average_rate_line_pattern.match(head_line).group(1))
-        assert math.isclose(average_rate, 0.5, rel_tol=1e-2)
+        assert math.isclose(average_rate, 5., rel_tol=1e-2)
 
     @launch_testing.markers.retry_on_failure(times=5, delay=1)
     def test_topic_bw(self):
