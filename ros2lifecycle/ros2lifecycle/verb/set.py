@@ -12,8 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import sys
-
 from ros2cli.node.direct import DirectNode
 from ros2cli.node.strategy import add_arguments
 from ros2cli.node.strategy import NodeStrategy
@@ -40,7 +38,13 @@ class SetVerb(VerbExtension):
             '--include-hidden-nodes', action='store_true',
             help='Consider hidden nodes as well')
         parser.add_argument(
-            'transition', help='The lifecycle transition')
+            'transition',
+            help='The lifecycle transition. Use `ros2 lifecycle list NODE_NAME` '
+                 'to see transitions available from the current state')
+        parser.add_argument(
+            '--timeout', metavar='N', type=float,
+            help='Maximum time to wait for response in seconds '
+                 '(default: waits indefinitely)')
 
     def main(self, *, args):  # noqa: D102
         with NodeStrategy(args) as node:
@@ -49,11 +53,11 @@ class SetVerb(VerbExtension):
 
         node_name = get_absolute_node_name(args.node_name)
         if node_name not in {n.full_name for n in node_names}:
-            return 'Node not found'
+            return f"Node '{node_name}' not found"
 
         with DirectNode(args) as node:
             transitions = call_get_available_transitions(
-                node=node, states={node_name: None})
+                node=node, states={node_name: None}, timeout=args.timeout)
             transitions = transitions[node_name]
             if isinstance(transitions, Exception):
                 return 'Exception while calling service of node ' \
@@ -75,15 +79,13 @@ class SetVerb(VerbExtension):
                             for t in transitions)
 
             results = call_change_states(
-                node=node, transitions={node_name: transition})
+                node=node, transitions={node_name: transition}, timeout=args.timeout)
             result = results[node_name]
 
             # output response
             if isinstance(result, Exception):
-                print(
-                    'Exception while calling service of node '
-                    f"'{args.node_name}': {result}", file=sys.stderr)
-            elif result:
-                print('Transitioning successful')
-            else:
-                print('Transitioning failed', file=sys.stderr)
+                return 'Exception while calling service of node ' \
+                    f"'{args.node_name}': {result}"
+            if not result:
+                return 'Transitioning failed'
+            print('Transitioning successful')

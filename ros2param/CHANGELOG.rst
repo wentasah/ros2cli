@@ -2,6 +2,62 @@
 Changelog for package ros2param
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.43.0 (2026-12-09)
+-------------------
+
+0.42.2 (2026-11-03)
+-------------------
+
+0.42.1 (2026-10-23)
+-------------------
+* Remove unused main args from test fixtures (`#1299 <https://github.com/ros2/ros2cli//issues/1299>`_)
+* Use the SPDX identifier Apache-2.0 in license declarations (`#1297 <https://github.com/ros2/ros2cli//issues/1297>`_)
+* Contributors: Danil Belov, Michael Carroll
+
+0.42.0 (2026-09-01)
+-------------------
+
+0.41.1 (2026-07-15)
+-------------------
+* ros2param: fix parameter delete typo (use instance instead of class) (`#1243 <https://github.com/ros2/ros2cli//issues/1243>`_)
+* Contributors: longway
+
+0.41.0 (2026-05-06)
+-------------------
+
+0.40.7 (2026-04-30)
+-------------------
+
+0.40.6 (2026-04-14)
+-------------------
+
+* Add timeout arguments to ``ros2 service call``, ``ros2 action send_goal``, ``ros2 component``, ``ros2 lifecycle``, and ``ros2 param`` (`#1185 <https://github.com/ros2/ros2cli/issues/1185>`_)
+
+* Contributors: Tomoya Fujita
+
+0.40.5 (2026-03-07)
+-------------------
+* ros2 param set /node_name <param1 value1 param2 value2...> support. (`#1204 <https://github.com/ros2/ros2cli//issues/1204>`_)
+* ros2 param get /node_name <param1 param2 param3...> support. (`#1203 <https://github.com/ros2/ros2cli//issues/1203>`_)
+* Add per-node timeout option to ros2 param list (`#1170 <https://github.com/ros2/ros2cli//issues/1170>`_)
+* Fix Bash completion (`#1182 <https://github.com/ros2/ros2cli//issues/1182>`_)
+* Add fzf-based interactive selection to ros2cli commands (`#1151 <https://github.com/ros2/ros2cli//issues/1151>`_)
+* Support "ros2 param get <parameter>" across all nodes. (`#1174 <https://github.com/ros2/ros2cli//issues/1174>`_)
+* Fix ParameterNameCompleter. (`#1172 <https://github.com/ros2/ros2cli//issues/1172>`_)
+* Output node parameters upon each receipt (`#1162 <https://github.com/ros2/ros2cli//issues/1162>`_)
+* Contributors: Barry Xu, Taiga Arai, Tomoya Fujita, Tony Najjar
+
+0.40.4 (2026-01-07)
+-------------------
+* skip test_verb_load_wildcard for rmw_connextdds. (`#1150 <https://github.com/ros2/ros2cli/issues/1150>`_)
+* Contributors: Tomoya Fujita
+
+0.40.3 (2025-12-09)
+-------------------
+
+0.40.2 (2025-11-18)
+-------------------
+
 0.40.1 (2025-09-11)
 -------------------
 * Fujitatomoya/clearup isolated ros2daemon (`#1098 <https://github.com/ros2/ros2cli/issues/1098>`_)

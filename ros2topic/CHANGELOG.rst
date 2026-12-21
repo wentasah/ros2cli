@@ -2,6 +2,100 @@
 Changelog for package ros2topic
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.43.0 (2026-12-09)
+-------------------
+* Make the ros2topic tests faster (`#1396 <https://github.com/ros2/ros2cli/issues/1396>`_)
+  Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+* Fix flaky ros2topic echo tests due to lost-message reports (`#1383 <https://github.com/ros2/ros2cli/issues/1383>`_)
+  With Fast DDS, publishers created with `qos_profile_system_default`,
+  like the ones in the repeater and controller fixtures, are transient
+  local with a history depth of 1. Since `ros2 topic echo` matches their
+  durability, it gets a lost-message event for the historical sample if
+  the fixture publishes again before that sample is delivered. It then
+  prints "A message was lost!!!" before the expected output, which fails
+  the strict match. `test_topic_echo_field_invalid` and
+  `test_topic_echo_multi_fields_invalid` don't retry on failure, so they
+  fail in CI when this happens.
+  None of these tests check lost-message reporting, so pass
+  `--no-lost-messages` to all `ros2 topic echo` calls, like
+  `test_echo_pub.py` already does.
+* Remove deprecated QoS functions from ros2topic.api (`#1374 <https://github.com/ros2/ros2cli/issues/1374>`_)
+  `qos_profile_from_short_keys()`, `profile_configure_short_keys()`,
+  `add_qos_arguments()`, and `choose_qos()` were moved to `ros2cli.qos`
+  in https://github.com/ros2/ros2cli/pull/1053 (Lyrical), with deprecated
+  wrappers left in `ros2topic.api`. Remove these wrappers.
+* Use EventsExecutor in ros2 topic hz (`#1365 <https://github.com/ros2/ros2cli/issues/1365>`_)
+  ros2 topic hz subscribes with raw=True, so its cost is dominated by
+  per-message dispatch in the default SingleThreadedExecutor, which caps
+  the observable rate at roughly 5 kHz and makes hz under-report faster
+  topics. Spinning with the EventsExecutor removes that ceiling: a 20 kHz
+  topic now reads ~19 kHz instead of ~4.9 kHz, with lower CPU use.
+* Add acceptable buffer backends option to topic hz (`#1355 <https://github.com/ros2/ros2cli/issues/1355>`_)
+* Fix ros2 topic hz crash when a topic type cannot be resolved (`#1360 <https://github.com/ros2/ros2cli/issues/1360>`_)
+  The cleanup loop used the leftover `topic` loop variable with
+  `while topic in topics_to_be_removed`, so removing it once and then
+  re-checking raised `ValueError: list.remove(x): x not in list`. If
+  the unresolved topic was not the last one, it was not removed at all.
+  Iterate over `topics_to_be_removed` instead.
+  Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+* Accept CDR encapsulation padding bits in test_echo_raw (`#1353 <https://github.com/ros2/ros2cli/issues/1353>`_)
+  The two least significant bits of the CDR encapsulation options field
+  may encode the number of trailing padding bytes (DDS-XTypes).
+  rmw_connextdds sets them (0x0002 for a std_msgs/String 'hello'), so
+  accept 0-3 in that position instead of requiring 0x0000.
+  Fixes `#1352 <https://github.com/ros2/ros2cli/issues/1352>`_
+* Contributors: Ayman El Balaa, CY Chen, Chris Lalancette, Christophe Bedard, Maurice Alexander Purnawan, Michael Carroll
+
+0.42.2 (2026-11-03)
+-------------------
+* Fix typo in subscriber timeout message (`#1347 <https://github.com/ros2/ros2cli//issues/1347>`_)
+* Contributors: VIVIYAN PRINCE P
+
+0.42.1 (2026-10-23)
+-------------------
+* Make ros2 topic delay precision configurable (`#1273 <https://github.com/ros2/ros2cli//issues/1273>`_)
+* Fixes `#1306 <https://github.com/ros2/ros2cli//issues/1306>`_ (`#1317 <https://github.com/ros2/ros2cli//issues/1317>`_)
+* Add --count alias to list, find and nodes verbs (`#1312 <https://github.com/ros2/ros2cli//issues/1312>`_)
+* Remove unused main args from test fixtures (`#1299 <https://github.com/ros2/ros2cli//issues/1299>`_)
+* Use the SPDX identifier Apache-2.0 in license declarations (`#1297 <https://github.com/ros2/ros2cli//issues/1297>`_)
+* Contributors: Danil Belov, Elan Hasson, Michael Carroll, Sruthika R, Sylvester Kaczmarek
+
+0.42.0 (2026-09-01)
+-------------------
+
+0.41.1 (2026-07-15)
+-------------------
+* Add unit tests for sub-command tab completers (`#1227 <https://github.com/ros2/ros2cli//issues/1227>`_)
+* Contributors: MzKyle
+
+0.41.0 (2026-05-06)
+-------------------
+
+0.40.7 (2026-04-30)
+-------------------
+* Improve test isolation and suppress Connext license noise (`#1225 <https://github.com/ros2/ros2cli/issues/1225>`_)
+* Contributors: Michael Carroll
+
+0.40.5 (2026-03-07)
+-------------------
+* Add fzf-based interactive selection to ros2cli commands (`#1151 <https://github.com/ros2/ros2cli//issues/1151>`_)
+* Contributors: Tony Najjar
+
+0.40.4 (2026-01-07)
+-------------------
+* add "--all/-a" option to "ros2 topic bw" with screen refresh. (`#1130 <https://github.com/ros2/ros2cli/issues/1130>`_)
+* Contributors: nomumu
+
+0.40.3 (2025-12-09)
+-------------------
+* return explicitly from internal functions. (`#1128 <https://github.com/ros2/ros2cli/issues/1128>`_)
+* support multiple topics for "ros2 topic bw". (`#1124 <https://github.com/ros2/ros2cli/issues/1124>`_)
+* add "--all/-a" option to "ros2 topic hz" with screen refresh. (`#1122 <https://github.com/ros2/ros2cli/issues/1122>`_)
+* Contributors: Tomoya Fujita
+
+0.40.2 (2025-11-18)
+-------------------
+
 0.40.1 (2025-09-11)
 -------------------
 * Fujitatomoya/clearup isolated ros2daemon (`#1098 <https://github.com/ros2/ros2cli/issues/1098>`_)

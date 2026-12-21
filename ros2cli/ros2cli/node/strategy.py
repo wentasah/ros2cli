@@ -14,6 +14,8 @@
 
 from typing import Optional
 
+from ros2cli.helpers import check_discovery_configuration
+from ros2cli.helpers import is_security_enabled
 from ros2cli.node.daemon import add_arguments as add_daemon_node_arguments
 from ros2cli.node.daemon import DaemonNode
 from ros2cli.node.daemon import is_daemon_running
@@ -25,7 +27,16 @@ from ros2cli.node.direct import DirectNode
 class NodeStrategy:
 
     def __init__(self, args, *, node_name: Optional[str] = None):
-        use_daemon = not getattr(args, 'no_daemon', False)
+        # Check for invalid discovery configuration
+        check_discovery_configuration()
+
+        # With security enabled, a spawned daemon would inherit this process's
+        # security enclave and answer graph queries from any local process,
+        # and an already running daemon may hold another enclave or none.
+        # Use a direct node with this process's own enclave instead.
+        # See https://github.com/ros2/sros2/issues/315
+        use_daemon = (
+            not getattr(args, 'no_daemon', False) and not is_security_enabled())
         if use_daemon and is_daemon_running(args):
             self._daemon_node = DaemonNode(args)
             self._direct_node = None
@@ -79,5 +90,6 @@ def add_arguments(parser):
     add_direct_node_arguments(parser)
     parser.add_argument(
         '--no-daemon', action='store_true',
-        help='Do not spawn nor use an already running daemon'
+        help='Do not spawn nor use an already running daemon '
+             '(always the case when ROS_SECURITY_ENABLE is true)'
     )

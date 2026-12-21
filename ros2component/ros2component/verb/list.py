@@ -21,6 +21,7 @@ from ros2component.api import get_components_in_container
 from ros2component.api import get_components_in_containers
 from ros2component.verb import VerbExtension
 
+from ros2node.api import get_absolute_node_name
 from ros2node.api import get_node_names
 
 
@@ -36,8 +37,13 @@ class ListVerb(VerbExtension):
         parser.add_argument(
             '--containers-only', action='store_true',
             help='List found containers nodes only')
+        parser.add_argument(
+            '--timeout', metavar='N', type=float, default=5.0,
+            help='Maximum time to wait for listing components in seconds '
+                 '(default: %(default)s)')
 
     def main(self, *, args):
+        args.container_node_name = get_absolute_node_name(args.container_node_name)
         with NodeStrategy(args) as node:
             container_node_names = find_container_node_names(
                 node=node, node_names=get_node_names(node=node)
@@ -47,7 +53,8 @@ class ListVerb(VerbExtension):
                     return "Unable to find container node '" + args.container_node_name + "'"
                 if not args.containers_only:
                     ok, outcome = get_components_in_container(
-                        node=node, remote_container_node_name=args.container_node_name
+                        node=node, remote_container_node_name=args.container_node_name,
+                        timeout=args.timeout
                     )
                     if not ok:
                         return f'{outcome} when listing components in {args.container_node_name}'
@@ -56,9 +63,12 @@ class ListVerb(VerbExtension):
                             f'{component.uid}  {component.name}' for component in outcome
                         ], sep='\n')
             else:
-                results = get_components_in_containers(node=node, remote_containers_node_names=[
-                    n.full_name for n in container_node_names
-                ])
+                results = get_components_in_containers(
+                    node=node, remote_containers_node_names=[
+                        n.full_name for n in container_node_names
+                    ],
+                    timeout=args.timeout
+                )
                 for container_node_name, (ok, outcome) in results.items():
                     print(container_node_name)
                     if not args.containers_only:

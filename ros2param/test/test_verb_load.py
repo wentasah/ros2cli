@@ -164,6 +164,7 @@ class TestVerbLoad(unittest.TestCase):
         proc_output,
         rmw_implementation
     ):
+        cls.rmw_implementation = rmw_implementation
         rmw_implementation_filter = launch_testing_ros.tools.basic_output_filter(
             filtered_rmw_implementation=rmw_implementation
         )
@@ -239,8 +240,8 @@ class TestVerbLoad(unittest.TestCase):
             assert param_load_command.wait_for_shutdown(timeout=TEST_TIMEOUT)
         assert param_load_command.exit_code != launch_testing.asserts.EXIT_OK
         assert launch_testing.tools.expect_output(
-            expected_lines=['ros2 param load: error: the following arguments are required: '
-                            'node_name, parameter_file'],
+            expected_lines=['ros2 param load: error: one of the arguments '
+                            'node_name --all-nodes is required'],
             text=param_load_command.output,
             strict=False
         )
@@ -248,8 +249,7 @@ class TestVerbLoad(unittest.TestCase):
             assert param_load_command.wait_for_shutdown(timeout=TEST_TIMEOUT)
         assert param_load_command.exit_code != launch_testing.asserts.EXIT_OK
         assert launch_testing.tools.expect_output(
-            expected_lines=['ros2 param load: error: the following arguments are required: '
-                            'parameter_file'],
+            expected_lines=['parameter_file is required when loading a named node'],
             text=param_load_command.output,
             strict=False
         )
@@ -328,6 +328,10 @@ class TestVerbLoad(unittest.TestCase):
             )
 
     def test_verb_load_wildcard(self):
+        if self.rmw_implementation == 'rmw_connextdds':
+            raise unittest.SkipTest(
+                'Skip for Connext DDS as license notifications interfere with YAML parsing'
+            )
         with tempfile.TemporaryDirectory() as tmpdir:
             # Try param file with only wildcard
             filepath = self._write_param_file(tmpdir, 'params.yaml', INPUT_WILDCARD_PARAMETER_FILE)
